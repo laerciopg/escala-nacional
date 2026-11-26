@@ -1,0 +1,27 @@
+# Configuração de publicação no Render (Blueprint).
+# Render > New > Blueprint > escolha este repositório. Custo: ~US$ 7/mês + US$ 0,25 do disco de 1 GB.
+services:
+  - type: web
+    runtime: node
+    name: escala-nacional
+    plan: starter            # 0,5 CPU / 512 MB, sempre ligado (o plano free não aceita disco)
+    region: virginia         # região dos EUA mais próxima do Brasil
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: SETUP_TOKEN        # código pedido no primeiro acesso; veja em Environment
+        generateValue: true
+    disk:
+      name: dados
+      mountPath: /var/data   # banco escala.db e backups diários ficam aqui
+      sizeGB: 1
