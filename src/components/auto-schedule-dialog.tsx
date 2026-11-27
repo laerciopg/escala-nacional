@@ -21,7 +21,9 @@ export function AutoScheduleDialog({ onClose }: { onClose: () => void }) {
     if (!result) return null;
     const next = applyGenerated(data, month, result);
     const calc = calculateSchedule(next, month);
-    return { next, danger: calc.filter((r) => r.alerts.some((a) => a.level === "danger")).length, warning: calc.filter((r) => r.alerts.some((a) => a.level === "warning")).length };
+    const reasons = new Map<string, Set<string>>();
+    for (const r of calc) for (const a of r.alerts) if (a.level === "danger") { if (!reasons.has(a.text)) reasons.set(a.text, new Set()); reasons.get(a.text)!.add(r.employee.name.split(" ")[0]!); }
+    return { next, reasons: [...reasons].map(([text, names]) => ({ text, names: [...names] })), danger: calc.filter((r) => r.alerts.some((a) => a.level === "danger")).length, warning: calc.filter((r) => r.alerts.some((a) => a.level === "warning")).length };
   }, [result, data, month]);
 
   const setCell = (ri: number, wd: number, v: number) => { setResult(null); setRows(rows.map((r, i) => (i === ri ? { ...r, days: r.days.map((x, j) => (j === wd ? Math.max(0, v) : x)) } : r))); };
@@ -59,7 +61,11 @@ export function AutoScheduleDialog({ onClose }: { onClose: () => void }) {
             {preview.warning > 0 && <span className="badge badge-warning">{preview.warning} dias para revisar</span>}
             {result.gaps.length > 0 ? <span className="badge badge-warning">{result.gaps.length} dias abaixo do mínimo</span> : rows.some((r) => r.days.some((x) => x > 0)) && <span className="badge badge-good">Cobertura atendida</span>}
           </div>
-          {result.gaps.length > 0 && <div className="notice !mt-0">Faltou gente em: {result.gaps.slice(0, 12).map((g) => `${fmtDay(g.date)}${g.sector ? ` (${g.sector})` : ""}: ${g.have} de ${g.need}`).join(" · ")}{result.gaps.length > 12 ? " …" : ""}. Para cobrir, é preciso mais pessoas ou permitir trabalho nesses dias no cadastro.</div>}
+          {preview.reasons.length > 0 && <div className="notice !mt-0" style={{ borderLeftColor: "var(--destructive)", background: "var(--danger-soft)", color: "var(--destructive)" }}>
+            <strong>O que causa as infrações</strong> (não depende da distribuição de folgas, e sim do cadastro):
+            <ul className="list-disc pl-5 mt-1">{preview.reasons.map((r) => <li key={r.text}>{r.text}: {r.names.join(", ")}{r.text === "Intervalo insuficiente" ? " — o turno tem mais de 6h e intervalo menor que 1h. Corrija o horário em Modelos de turno." : ""}</li>)}</ul>
+          </div>}
+          {result.gaps.length > 0 && <div className="notice !mt-0">Faltou gente em: {result.gaps.slice(0, 12).map((g) => `${fmtDay(g.date)}${g.sector ? ` (${g.sector})` : ""}: ${g.have} de ${g.need}`).join(" · ")}{result.gaps.length > 12 ? " …" : ""}. Isso acontece quando poucas pessoas podem trabalhar nesse dia (veja os dias marcados no cadastro de cada uma), quando a lei impede (mulheres não podem trabalhar 2 domingos seguidos; 2 folgas por semana) ou em feriados. Para cobrir, libere mais pessoas para esses dias ou reduza o mínimo.</div>}
           <div className="table-scroll max-h-72"><table className="data-table">
             <thead><tr><th>Funcionário</th><th>Dias de trabalho</th><th>Folgas</th><th>Dias de folga</th></tr></thead>
             <tbody>{result.people.map((p) => <tr key={p.id}><td className="font-medium">{p.name}</td><td>{p.worked}</td><td>{p.rests}</td><td className="text-xs whitespace-normal">{p.restDays.map(fmtDay).join(", ")}</td></tr>)}
