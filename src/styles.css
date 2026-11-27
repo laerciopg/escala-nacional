@@ -22,7 +22,7 @@
   --color-destructive-foreground: var(--primary-foreground);
   --color-border: var(--border);
   --color-input: var(--border);
-  --color-ring: var(--primary);
+  --color-ring: var(--gold);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
@@ -36,25 +36,30 @@
   --radius-xl: 8px;
 }
 :root {
-  --background: oklch(.978 .003 160);
-  --foreground: oklch(.27 .018 170);
-  --card: oklch(1 0 0);
-  --primary: oklch(.44 .105 166);
-  --primary-foreground: oklch(.995 0 0);
-  --secondary: oklch(.95 .005 170);
-  --muted: oklch(.954 .005 170);
-  --muted-foreground: oklch(.55 .015 170);
-  --accent: oklch(.942 .023 161);
-  --destructive: oklch(.55 .19 26);
-  --danger-soft: oklch(.964 .021 26);
-  --warning: oklch(.6 .13 70);
-  --warning-soft: oklch(.976 .037 85);
-  --success: oklch(.46 .10 162);
-  --success-soft: oklch(.943 .027 161);
-  --border: oklch(.9 .007 165);
-  --sidebar: oklch(.255 .035 165);
-  --sidebar-text: oklch(.94 .01 165);
-  --shadow: 0 2px 5px oklch(.25 .02 160 / .025);
+  /* Identidade AGIUS: marinho profundo, dourado champanhe e marfim */
+  --background: #f6f4ef;
+  --foreground: #141c2c;
+  --card: #ffffff;
+  --primary: #15223a;
+  --primary-foreground: #ffffff;
+  --gold: #b08d57;
+  --gold-strong: #8f6f3e;
+  --gold-soft: #f4ede1;
+  --secondary: #efece5;
+  --muted: #f2efe9;
+  --muted-foreground: #6b7080;
+  --accent: #eaeef5;
+  --destructive: #b2382c;
+  --danger-soft: #fbeae7;
+  --warning: #9a6a17;
+  --warning-soft: #fbf1dc;
+  --success: #2e7a58;
+  --success-soft: #e5f2ea;
+  --border: #e5e1d8;
+  --sidebar: #0f1828;
+  --sidebar-text: #e9e5dc;
+  --shadow: 0 1px 2px rgb(20 28 44 / .04), 0 4px 14px rgb(20 28 44 / .04);
+  --font-display: "Playfair Display", Georgia, serif;
 }
 @layer base {
   * { border-color: var(--border); letter-spacing: 0; }
@@ -169,3 +174,76 @@
 .weekday-picker button { min-width: 48px; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); font-size: 13px; font-weight: 500; color: var(--muted-foreground); cursor: pointer; }
 .weekday-picker button.on { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
 .weekday-picker button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* =================== Tema AGIUS: refinamentos =================== */
+.page-heading h1, .login-title, .empty-state h1 { font-family: var(--font-display); font-weight: 600; letter-spacing: -.01em; }
+.page-heading h1 { font-size: 30px; color: var(--primary); }
+.page-heading .subtle { margin-top: 2px; }
+.section-line h2, .settings-section h2, .chart-area h2 { color: var(--primary); }
+
+/* menu lateral */
+.app-sidebar { background: linear-gradient(180deg, #111b2d 0%, #0c1422 100%); box-shadow: 1px 0 0 rgb(255 255 255 / .04); }
+.brand { padding: 26px 22px 22px; color: #fff; text-decoration: none; }
+.brand-mark { background: transparent; border: 1px solid var(--gold); color: var(--gold); }
+.brand-office { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 22px 18px 18px; text-decoration: none; border-bottom: 1px solid rgb(255 255 255 / .07); margin-bottom: 6px; }
+.brand-office img { width: 100%; max-height: 118px; object-fit: contain; border-radius: 10px; display: block; }
+.brand-office .brand-office-name { color: #fff; font-family: var(--font-display); font-size: 17px; text-align: center; line-height: 1.2; }
+.brand-office .brand-product { color: var(--gold); font-size: 10px; letter-spacing: 2.4px; text-transform: uppercase; font-weight: 600; }
+.nav-label { color: var(--gold); opacity: .85; letter-spacing: 1.8px; margin: 18px 24px 8px; }
+.nav-link { position: relative; opacity: .78; margin: 2px 12px; padding: 10px 14px; border-radius: 8px; transition: background .15s, opacity .15s; }
+.nav-link:hover { background: rgb(255 255 255 / .05); opacity: 1; }
+.nav-link.active { background: rgb(176 141 87 / .14); opacity: 1; color: #fff; }
+.nav-link.active::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--gold); }
+.nav-link.active svg { color: var(--gold); }
+.sidebar-bottom { border-top: 1px solid rgb(255 255 255 / .07); padding: 16px 22px 20px; }
+.sidebar-office { gap: 6px; }
+.sidebar-office .office-contact.compact a { color: var(--sidebar-text); opacity: .75; }
+.sidebar-office .office-contact.compact a:hover { opacity: 1; color: var(--gold); text-decoration: none; }
+
+/* barra superior */
+.topbar { height: 68px; background: rgb(255 255 255 / .85); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 20; }
+.company-picker { border-color: var(--border); background: var(--card); border-radius: 10px; padding: 7px 12px; color: var(--primary); }
+.company-picker svg { color: var(--gold); }
+.avatar { background: var(--gold-soft); color: var(--gold-strong); }
+
+/* cartões e métricas */
+.metric, .chart-area, .table-scroll, .login-card, .legal-stage { border-radius: 12px; box-shadow: var(--shadow); }
+.metric { position: relative; overflow: hidden; }
+.metric::after { content: ""; position: absolute; left: 0; top: 0; height: 3px; width: 44px; background: var(--gold); border-radius: 0 0 3px 0; }
+.metric-value { color: var(--primary); font-weight: 700; }
+.metric-icon { background: var(--gold-soft); color: var(--gold-strong); border-radius: 8px; }
+.coverage-bar { background: var(--primary); opacity: .9; }
+.coverage-column:nth-child(7n) .coverage-bar, .coverage-column:nth-child(7n-1) .coverage-bar { background: var(--gold); }
+
+/* tabelas */
+.data-table th { background: #f7f5f0; color: #7a7f8c; letter-spacing: .9px; }
+.data-table tbody tr:hover { background: #faf8f4; }
+.badge { border-radius: 6px; }
+
+/* calendário da escala */
+.day-cell { border-radius: 7px; font-weight: 600; transition: transform .1s; }
+.day-cell:hover { transform: translateY(-1px); }
+.day-work { background: var(--accent); color: var(--primary); }
+.day-rest { background: transparent; color: #a2a6b1; border: 1px dashed #dcd7cc; }
+.day-holiday { background: var(--gold-soft); color: var(--gold-strong); }
+.day-danger { background: var(--danger-soft); color: var(--destructive); box-shadow: inset 0 0 0 1px rgb(178 56 44 / .25); }
+.day-warning { background: var(--warning-soft); color: var(--warning); }
+
+/* avisos */
+.notice { border-left-color: var(--gold); background: var(--gold-soft); color: #5e4a28; border-radius: 0 10px 10px 0; }
+
+/* login */
+.login-screen { background: var(--background); padding: 0; align-items: stretch; }
+.login-split { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); width: 100%; min-height: 100vh; }
+.login-aside { background: radial-gradient(120% 90% at 0% 0%, #1b2a45 0%, #0f1828 55%, #0b111d 100%); color: #e9e5dc; display: flex; flex-direction: column; justify-content: space-between; padding: 48px 56px; position: relative; overflow: hidden; }
+.login-aside::after { content: ""; position: absolute; right: -120px; bottom: -120px; width: 380px; height: 380px; border: 1px solid rgb(176 141 87 / .25); border-radius: 50%; }
+.login-aside .office-logo { max-width: 340px; max-height: 220px; border-radius: 14px; }
+.login-aside h2 { font-family: var(--font-display); font-size: 34px; line-height: 1.15; color: #fff; margin: 28px 0 12px; max-width: 440px; }
+.login-aside p { color: #b9b4a8; max-width: 420px; line-height: 1.6; }
+.login-aside .gold-line { width: 56px; height: 2px; background: var(--gold); margin-top: 26px; }
+.login-main { display: flex; align-items: center; justify-content: center; padding: 40px 24px; }
+.login-card { box-shadow: none; border: 0; background: transparent; max-width: 380px; padding: 0; }
+.login-title { font-size: 30px; color: var(--primary); margin: 0; }
+.login-card .office-contact a { color: var(--gold-strong); }
+@media (max-width: 900px) { .login-split { grid-template-columns: 1fr; } .login-aside { padding: 32px 28px; } .login-aside h2 { font-size: 26px; } }
+.brand-office .office-logo.logo-transparent { background: #fff; padding: 10px 14px; }

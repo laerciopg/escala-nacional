@@ -4,6 +4,8 @@ import { QueryClient } from "@tanstack/react-query";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
 import "@fontsource-variable/dm-sans";
+import "@fontsource/playfair-display/500.css";
+import "@fontsource/playfair-display/600.css";
 import "./styles.css";
 
 const queryClient = new QueryClient();
