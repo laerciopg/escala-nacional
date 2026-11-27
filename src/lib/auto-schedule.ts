@@ -68,7 +68,8 @@ export function assignTemplates(day: DayHours, people: string[], prevEnd: Map<st
     for (const tp of templates) {
       const last = prevEnd.get(id);
       if (last !== undefined && presence(tp).a + 1440 - last < 660) continue; // 11h entre jornadas
-      const gain = slots.filter((t) => covers(tp, t) && cover.get(t)! < day.min).length;
+      // nivela a cobertura: meia hora mais vazia vale mais (assim, com pouca gente, ninguém deixa a abertura ou o fechamento sozinhos)
+      const gain = slots.reduce((g, t) => (covers(tp, t) && cover.get(t)! < day.min ? g + (day.min - cover.get(t)!) ** 2 : g), 0);
       const score = gain * 10 - (used.get(tp.id) ?? 0);
       if (score > bestScore) { bestScore = score; best = tp; }
     }
