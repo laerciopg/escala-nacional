@@ -165,3 +165,7 @@
 .logo-preview { width: 260px; height: 110px; border: 1px dashed var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #fff; }
 .app-sidebar { overflow-y: auto; }
 .sidebar-bottom { flex-shrink: 0; }
+.weekday-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.weekday-picker button { min-width: 48px; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); font-size: 13px; font-weight: 500; color: var(--muted-foreground); cursor: pointer; }
+.weekday-picker button.on { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+.weekday-picker button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
