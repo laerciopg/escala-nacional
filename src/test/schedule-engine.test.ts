@@ -20,7 +20,7 @@ describe("Regras de jornada (CLT)", () => {
   it("excesso semanal não duplica a extra diária (44h em nov/2026)", () => { const data = scenario("D42"); const s = shift(data, "D42"); s.exit = "16:00"; s.daily = 8; s.weekly = 44; const rows = run(data).filter((d) => d.week === "2026-11-23"); expect(rows.reduce((n, d) => n + d.extra, 0)).toBeCloseTo(240); });
   it("ajuste manual prevalece e fevereiro tem 28 dias", () => { const data = scenario("D40"); data.overrides = [{ employee: data.employees[0]!.id, date: "2026-11-03", code: "AF" }]; expect(run(data).find((d) => d.date === "2026-11-03")?.code).toBe("AF"); expect(new Set(run(data, "2027-02").map((d) => d.date)).size).toBe(28); });
   it("cobertura noturna considera o dia anterior e exclui a pausa", () => { const rows = run(scenario("N12"), "2026-11", true); expect(coverageAt(rows, "2026-11-03", 2)).toBe(1); expect(coverageAt(rows, "2026-11-03", 0)).toBe(0); });
-  it("sete dias seguidos gera alerta", () => { const data = scenario("D40"); const s = shift(data, "D40"); s.workDays = 7; s.restDays = 0; data.holidays = []; expect(has(data, "Sete dias consecutivos")).toBe(true); });
+  it("sete dias seguidos gera alerta", () => { const data = scenario("D40"); const s = shift(data, "D40"); s.workDays = 7; s.restDays = 0; s.weekdays = [0, 1, 2, 3, 4, 5, 6]; data.holidays = []; expect(has(data, "Sete dias consecutivos")).toBe(true); });
 });
 
 describe("Portaria MTE nº 2.041/2026", () => {
@@ -53,7 +53,7 @@ describe("Portaria MTE nº 2.041/2026", () => {
     expect(has(data, "Repouso de 24h + 11h")).toBe(false);
   });
   it("comércio exige domingo a cada 3 semanas; atividade geral só alerta em 4", () => {
-    const data = scenario("D40"); const s = shift(data, "D40"); s.workDays = 7; s.restDays = 0; data.holidays = [];
+    const data = scenario("D40"); const s = shift(data, "D40"); s.workDays = 7; s.restDays = 0; s.weekdays = [0, 1, 2, 3, 4, 5, 6]; data.holidays = [];
     data.settings.activity = "comercio";
     expect(run(data).some((d) => d.alerts.some((a) => a.level === "danger" && a.text.startsWith("Sem domingo de folga em 3")))).toBe(true);
     data.settings.activity = "geral";
@@ -92,5 +92,26 @@ describe("Portaria MTE nº 2.041/2026", () => {
   it("feriado trabalhado pede pagamento em dobro ou folga", () => {
     const data = scenario("D40"); data.overrides = [{ employee: data.employees[0]!.id, date: "2026-11-20", code: "T" }];
     expect(has(data, "Trabalho em feriado")).toBe(true);
+  });
+});
+
+describe("Dias da semana trabalhados", () => {
+  it("turno de terça a sábado folga domingo e segunda", () => {
+    const data = scenario("D40"); shift(data, "D40").weekdays = [2, 3, 4, 5, 6]; data.holidays = [];
+    const rows = run(data, "2027-01");
+    const byDay = (d: string) => rows.find((r) => r.date === d)!.code;
+    expect([byDay("2027-01-04"), byDay("2027-01-05"), byDay("2027-01-09"), byDay("2027-01-10")]).toEqual(["F", "T", "T", "F"]); // seg, ter, sáb, dom
+  });
+  it("funcionário com dias próprios sobrepõe os do turno, sem depender do início do ciclo", () => {
+    const data = scenario("D40"); data.holidays = []; const e = data.employees[0]!;
+    e.weekdays = [0, 1, 2, 3, 4]; e.cycle = "2030-01-01"; // ciclo no futuro não importa
+    const rows = run(data, "2027-01");
+    expect(rows.find((r) => r.date === "2027-01-10")!.code).toBe("T"); // domingo
+    expect(rows.find((r) => r.date === "2027-01-08")!.code).toBe("F"); // sexta
+  });
+  it("turnos 5x2 antigos sem dias marcados passam a ser de segunda a sexta", async () => {
+    const { normalizeData } = await import("@/lib/schedule-engine");
+    const data = scenario("D40"); delete shift(data, "D40").weekdays;
+    expect(normalizeData(data).shifts.find((s) => s.id === "D40")!.weekdays).toEqual([1, 2, 3, 4, 5]);
   });
 });
