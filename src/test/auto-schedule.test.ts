@@ -61,7 +61,7 @@ describe("Escala automática", () => {
   });
 });
 
-import { buildTemplates, peopleNeeded, assignTemplates, defaultHours } from "@/lib/auto-schedule";
+import { buildTemplates, peopleNeeded, assignTemplates, defaultHours, capacityCheck } from "@/lib/auto-schedule";
 import { coverageAt } from "@/lib/schedule-engine";
 describe("Escala pelo horário de funcionamento", () => {
   it("cria turnos de 8h com 1h de almoço para cobrir 08h às 18h", () => {
@@ -88,5 +88,27 @@ describe("Escala pelo horário de funcionamento", () => {
     expect(coverageAt(rows, "2027-03-06", 9)).toBeGreaterThanOrEqual(1); // sábado de manhã
     expect(coverageAt(rows, "2027-03-07", 9)).toBe(0); // domingo fechado
     expect(after.employees.every((e) => e.model === "AUTO-BASE")).toBe(true);
+  });
+  it("horário maior que a equipe: avisa antes e reparte a falta, sem deixar domingo aberto vazio", () => {
+    const H = (start: string, end: string, min: number) => ({ open: true, start, end, min });
+    const hours = [H("08:00", "12:00", 3), ...[1, 2, 3, 4, 5].map(() => H("08:00", "18:00", 5)), H("08:00", "18:00", 3)];
+    const data = base([1, 2, 3, 4, 5, 6].map((i) => person(String(i), { sex: "Feminino", weekdays: i <= 2 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6] })));
+    const cap = capacityCheck(data, hours);
+    expect(cap.ok).toBe(false);
+    expect(cap.demand).toBeGreaterThan(cap.capacity);
+    expect(cap.perDay[0]!.need).toBeGreaterThan(cap.perDay[0]!.avail); // domingo: só 2 podem
+    const r = generateSchedule(data, "2027-03", [], hours);
+    const after = applyGenerated(data, "2027-03", r, hours);
+    expect(dangers(after, "2027-03")).toHaveLength(0);
+    const rows = calculateSchedule(after, "2027-03", true);
+    const sundays = ["2027-03-07", "2027-03-14", "2027-03-21", "2027-03-28"];
+    const worked = sundays.map((d) => rows.filter((x) => x.date === d && x.code === "T").length);
+    expect(worked.filter((n) => n > 0).length).toBeGreaterThanOrEqual(2); // domingos recebem gente
+    for (const sat of ["2027-03-06", "2027-03-13", "2027-03-20", "2027-03-27"]) expect(rows.filter((x) => x.date === sat && x.code === "T").length).toBeGreaterThanOrEqual(2);
+  });
+  it("horário que cabe na equipe passa na conferência", () => {
+    const hours = defaultHours();
+    const data = base([1, 2, 3].map((i) => person(String(i), { weekdays: undefined })));
+    expect(capacityCheck(data, hours).ok).toBe(true);
   });
 });
