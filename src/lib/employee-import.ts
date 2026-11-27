@@ -62,7 +62,7 @@ const toMin = (s: string) => { const [h, m] = s.split(":").map(Number); return (
 /** Cria um modelo 5x2 a partir do horário, com o intervalo mínimo da CLT no meio da jornada. */
 export function shiftFromRange(r: { entry: string; exit: string }): Shift {
   const gross = (toMin(r.exit) - toMin(r.entry) + 1440) % 1440;
-  const brk = gross > 6 * 60 + 60 ? 60 : gross > 4 * 60 + 15 ? 15 : 0; // jornada líquida > 6h → 1h; de 4h a 6h → 15 min
+  const brk = gross > 6 * 60 + 15 ? 60 : gross > 4 * 60 ? 15 : 0; // se com 15 min passaria de 6h, precisa de 1h (art. 71)
   const start = (toMin(r.entry) + Math.round((gross - brk) / 2 / 30) * 30) % 1440;
   const net = gross - brk;
   const id = `H${r.entry.replace(":", "")}-${r.exit.replace(":", "")}`;
