@@ -154,6 +154,7 @@ export function generateSchedule(input: ScheduleData, month: string, coverage: C
   const need = (date: string, row: CoverageRow) => row.days[parseDate(date).getDay()] ?? 0;
   const have = (date: string, row: CoverageRow) => [...(assigned.get(date) ?? [])].filter((id) => !row.sector || sectorOf.get(id) === row.sector).length;
   const deficitFor = (date: string, e: Employee) => coverage.filter((r) => !r.sector || r.sector === e.sector).reduce((s, r) => s + Math.max(0, need(date, r) - have(date, r)), 0);
+  const fillGap = (date: string, e: Employee) => Math.max(0, ...coverage.filter((r) => !r.sector || r.sector === e.sector).map((r) => { const n = need(date, r); return n > 0 ? 1 - Math.min(1, have(date, r) / n) : 0; }));
   const preference = (date: string) => { const wd = parseDate(date).getDay(); return wd === 0 ? 0 : wd === 6 ? 3 : 10; };
 
   // funcionários com menos dias possíveis primeiro (menos flexíveis)
@@ -226,7 +227,8 @@ export function generateSchedule(input: ScheduleData, month: string, coverage: C
           // dias com mais falta e menos gente disponível vêm primeiro; sem falta, prefere dia útil
           const supply = states.filter((q) => q !== p && quota.get(q)! > 0 && q.codes.get(d) !== "T" && canWork(q, d)).length;
           const deficit = deficitFor(d, p.e);
-          const score = deficit > 0 ? 1000 + deficit * 100 + 100 / (1 + supply) : preference(d) - (assigned.get(d)?.size ?? 0) * 0.01;
+          // falta repartida por igual: o dia proporcionalmente mais vazio vem primeiro (domingo com 0 de 3 antes de segunda com 5 de 10)
+          const score = deficit > 0 ? 1000 + 1000 * fillGap(d, p.e) + deficit + 10 / (1 + supply) : preference(d) - (assigned.get(d)?.size ?? 0) * 0.01;
           if (score > bestScore) { bestScore = score; best = d; }
         }
         if (!best) { quota.set(p, 0); continue; }
@@ -284,4 +286,22 @@ export function applyGenerated(data: ScheduleData, month: string, r: AutoResult,
 /** Remove a escala automática do mês (volta ao padrão dos turnos). */
 export function clearGenerated(data: ScheduleData, month: string): ScheduleData {
   return { ...data, overrides: data.overrides.filter((o) => !(o.auto && o.date.startsWith(month))) };
+}
+
+/** Confere, antes de gerar, se a equipe dá conta do horário pedido (por semana e por dia da semana). */
+export function capacityCheck(input: ScheduleData, hours: OperatingHours) {
+  const data = normalizeData(input);
+  const team = data.employees.filter((e) => data.shifts.find((s) => s.id === e.model)?.regime !== "12x36" && e.status !== "Desligado");
+  const base = { ...HOURS_BASE, weekdays: [0, 1, 2, 3, 4, 5, 6].filter((d) => hours[d]?.open) };
+  const allowed = (e: Employee) => (effectiveWeekdays(e, base) ?? [0, 1, 2, 3, 4, 5, 6]).filter((d) => hours[d]?.open);
+  const perDay = [0, 1, 2, 3, 4, 5, 6].map((wd) => {
+    const need = peopleNeeded(hours[wd]!);
+    const who = team.filter((e) => allowed(e).includes(wd));
+    // mulheres folgam domingo sim, domingo não (art. 386 da CLT)
+    const avail = wd === 0 ? who.reduce((s, e) => s + (e.sex === "Feminino" && data.settings.womenSunday ? 0.5 : 1), 0) : who.length;
+    return { wd, need, avail, names: who.map((e) => e.name.split(" ")[0]!) };
+  });
+  const demand = perDay.reduce((s, d) => s + d.need, 0);
+  const capacity = team.reduce((s, e) => s + Math.min(5, allowed(e).length), 0); // 2 folgas e até 44h (5 dias de 8h)
+  return { team: team.length, demand, capacity, perDay, ok: demand <= capacity && perDay.every((d) => d.need <= d.avail) };
 }
