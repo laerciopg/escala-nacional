@@ -65,9 +65,11 @@ export interface Settings {
   sundayWeeks: number;
   womenSunday: boolean;
   defaultBreak: number;
+  /** Pessoas mínimas por dia da semana para a escala automática. */
+  coverage?: { sector: string; days: number[] }[];
 }
 export interface Holiday { date: string; name: string; }
-export interface Override { employee: string; date: string; code: WorkCode; }
+export interface Override { employee: string; date: string; code: WorkCode; /** criado pela escala automática */ auto?: boolean }
 export interface ScheduleData { employees: Employee[]; shifts: Shift[]; settings: Settings; holidays: Holiday[]; overrides: Override[]; }
 export interface Alert { level: "danger" | "warning"; text: string; }
 export interface DayResult {
