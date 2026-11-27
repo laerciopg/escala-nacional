@@ -38,12 +38,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div>
       <aside className="app-sidebar">
-        <Link to="/" className="brand"><span className="brand-mark"><CalendarDays size={23} /></span><span>Escala<span className="font-normal opacity-65"> Nacional</span></span></Link>
+        {branding.logo ? <Link to="/" className="brand-office"><OfficeLogo /><span className="brand-product">Escala de trabalho</span></Link> : <Link to="/" className="brand"><span className="brand-mark"><CalendarDays size={23} /></span><span>Escala<span className="font-normal opacity-65"> Nacional</span></span></Link>}
         {user?.office && extra.length > 0 && <><div className="nav-label">Escritório</div><nav>{extra.map(link)}</nav></>}
         <div className="nav-label">{company ? company.name : "Gestão de jornadas"}</div>
         <nav>{companyNav.map(link)}</nav>
         {!user?.office && extra.length > 0 && <><div className="nav-label">Sua empresa</div><nav>{extra.map(link)}</nav></>}
-        <div className="sidebar-bottom">{branding.name || branding.logo || branding.phone ? <div className="sidebar-office"><OfficeLogo />{branding.name && <div className="font-medium">{branding.name}</div>}<OfficeContact compact /></div> : <><div className="flex items-center gap-2 mb-2"><Leaf size={15} /> Planejamento com equilíbrio</div><span className="opacity-50">CLT · Portaria MTE 2.041/2026</span></>}</div>
+        <div className="sidebar-bottom">{branding.name || branding.logo || branding.phone ? <div className="sidebar-office">{branding.name && <div className="font-medium">{branding.name}</div>}<OfficeContact compact /></div> : <><div className="flex items-center gap-2 mb-2"><Leaf size={15} /> Planejamento com equilíbrio</div><span className="opacity-50">CLT · Portaria MTE 2.041/2026</span></>}</div>
       </aside>
       <div className="main-shell">
         <header className="topbar">
