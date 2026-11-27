@@ -20,12 +20,33 @@ export interface Employee {
   highEarner?: boolean;
   /** Salário mensal contratual (R$) para estimativas por hora. 0 = não calcular. */
   salary?: number;
+  /** Dias da semana trabalhados por este funcionário (0 = domingo … 6 = sábado). Vazio = usa os do turno. */
+  weekdays?: number[];
 }
 export interface Shift {
   id: string; name: string; regime: string; entry: string; breakStart: string; breakEnd: string; exit: string;
   workDays: number; restDays: number; weekly: number; daily: number; paidBreak: boolean;
   /** Turno ininterrupto de revezamento (art. 7º da Portaria): 6h salvo negociação coletiva. */
   rotating?: boolean;
+  /** Dias da semana trabalhados (0 = domingo … 6 = sábado). Vazio = usa o ciclo trabalho/folga. */
+  weekdays?: number[];
+}
+
+export const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+/** Texto curto dos dias: "Seg a Sex", "Seg, Qua, Sex", "Ter a Sáb". */
+export function weekdaysLabel(days?: number[]): string {
+  if (!days?.length) return "";
+  const order = [1, 2, 3, 4, 5, 6, 0].filter((d) => days.includes(d));
+  const idx = order.map((d) => (d + 6) % 7);
+  const contiguous = idx.every((v, i) => i === 0 || v === idx[i - 1]! + 1);
+  if (order.length === 7) return "Todos os dias";
+  if (contiguous && order.length > 2) return `${WEEKDAY_SHORT[order[0]!]} a ${WEEKDAY_SHORT[order[order.length - 1]!]}`;
+  return order.map((d) => WEEKDAY_SHORT[d]).join(", ");
+}
+/** Dias que valem para o funcionário: os dele, senão os do turno (12x36 sempre usa ciclo). */
+export function effectiveWeekdays(person: Employee, shift: Shift): number[] | undefined {
+  if (shift.regime === "12x36") return undefined;
+  return person.weekdays?.length ? person.weekdays : shift.weekdays?.length ? shift.weekdays : undefined;
 }
 export interface Settings {
   /** Limite semanal próprio (ACT/CCT/contrato). O sistema usa o menor entre este e o limite legal da data. */
@@ -97,15 +118,15 @@ export const defaultSettings: Settings = {
 };
 
 export const defaultShifts: Shift[] = [
-  { id: "D40", name: "Comercial · 40h", regime: "5x2", entry: "08:00", breakStart: "12:00", breakEnd: "13:00", exit: "17:00", workDays: 5, restDays: 2, weekly: 40, daily: 8, paidBreak: false },
-  { id: "D42", name: "Operação · 42h (6x1 só com ACT/CCT)", regime: "6x1", entry: "07:00", breakStart: "11:00", breakEnd: "12:00", exit: "15:00", workDays: 6, restDays: 1, weekly: 42, daily: 7, paidBreak: false },
-  { id: "S6", name: "Jornada de 6h · 5x2", regime: "5x2", entry: "07:00", breakStart: "10:00", breakEnd: "10:15", exit: "13:15", workDays: 5, restDays: 2, weekly: 30, daily: 6, paidBreak: false },
-  { id: "TR6", name: "Turno de revezamento · 6h", regime: "5x2", entry: "14:00", breakStart: "17:00", breakEnd: "17:15", exit: "20:15", workDays: 5, restDays: 2, weekly: 30, daily: 6, paidBreak: false, rotating: true },
+  { id: "D40", name: "Comercial · 40h", regime: "5x2", entry: "08:00", breakStart: "12:00", breakEnd: "13:00", exit: "17:00", workDays: 5, restDays: 2, weekly: 40, daily: 8, paidBreak: false, weekdays: [1, 2, 3, 4, 5] },
+  { id: "D42", name: "Operação · 42h (6x1 só com ACT/CCT)", regime: "6x1", entry: "07:00", breakStart: "11:00", breakEnd: "12:00", exit: "15:00", workDays: 6, restDays: 1, weekly: 42, daily: 7, paidBreak: false, weekdays: [1, 2, 3, 4, 5, 6] },
+  { id: "S6", name: "Jornada de 6h · 5x2", regime: "5x2", entry: "07:00", breakStart: "10:00", breakEnd: "10:15", exit: "13:15", workDays: 5, restDays: 2, weekly: 30, daily: 6, paidBreak: false, weekdays: [1, 2, 3, 4, 5] },
+  { id: "TR6", name: "Turno de revezamento · 6h", regime: "5x2", entry: "14:00", breakStart: "17:00", breakEnd: "17:15", exit: "20:15", workDays: 5, restDays: 2, weekly: 30, daily: 6, paidBreak: false, weekdays: [1, 2, 3, 4, 5], rotating: true },
   { id: "P12", name: "Plantão diurno · 1h", regime: "12x36", entry: "07:00", breakStart: "12:00", breakEnd: "13:00", exit: "19:00", workDays: 1, restDays: 1, weekly: 42, daily: 12, paidBreak: false },
   { id: "N12", name: "Plantão noturno · 1h", regime: "12x36", entry: "19:00", breakStart: "00:00", breakEnd: "01:00", exit: "07:00", workDays: 1, restDays: 1, weekly: 42, daily: 12, paidBreak: false },
   { id: "N12R", name: "Plantão noturno · 30min (ACT/CCT)", regime: "12x36", entry: "19:00", breakStart: "01:00", breakEnd: "01:30", exit: "07:00", workDays: 1, restDays: 1, weekly: 42, daily: 12, paidBreak: false },
-  { id: "CUSTOM", name: "Personalizado", regime: "5x2", entry: "08:00", breakStart: "12:00", breakEnd: "13:00", exit: "16:00", workDays: 5, restDays: 2, weekly: 35, daily: 7, paidBreak: false },
-  { id: "ERRO", name: "Teste de infração", regime: "6x1", entry: "20:00", breakStart: "00:00", breakEnd: "00:15", exit: "08:00", workDays: 6, restDays: 1, weekly: 36, daily: 6, paidBreak: false },
+  { id: "CUSTOM", name: "Personalizado", regime: "5x2", entry: "08:00", breakStart: "12:00", breakEnd: "13:00", exit: "16:00", workDays: 5, restDays: 2, weekly: 35, daily: 7, paidBreak: false, weekdays: [1, 2, 3, 4, 5] },
+  { id: "ERRO", name: "Teste de infração", regime: "6x1", entry: "20:00", breakStart: "00:00", breakEnd: "00:15", exit: "08:00", workDays: 6, restDays: 1, weekly: 36, daily: 6, paidBreak: false, weekdays: [1, 2, 3, 4, 5, 6] },
 ];
 
 export const nationalHolidays: Holiday[] = [
@@ -142,7 +163,8 @@ export function normalizeData(d: ScheduleData): ScheduleData {
   s.sundayWeeks = s.activity === "comercio" ? 3 : 4;
   return {
     employees: (d.employees ?? []).map((e) => ({ ...e, indemnified: !!e.indemnified })),
-    shifts: (d.shifts ?? []).map((x) => ({ ...x, paidBreak: !!x.paidBreak })),
+    // turnos semanais antigos (sem dias definidos) passam a trabalhar de segunda em diante
+    shifts: (d.shifts ?? []).map((x) => ({ ...x, paidBreak: !!x.paidBreak, ...(!x.weekdays && (x.regime === "5x2" || x.regime === "6x1") && x.workDays + x.restDays === 7 ? { weekdays: [1, 2, 3, 4, 5, 6, 0].slice(0, x.workDays) } : {}) })),
     settings: s,
     holidays: d.holidays ?? [],
     overrides: d.overrides ?? [],
@@ -162,10 +184,12 @@ function baseCode(person: Employee, shift: Shift, key: string, holidays: Set<str
   const hasVacDates = !!person.vacationStart, hasLeaveDates = !!person.leaveStart;
   const onVacation = !ignoreVacation && (hasVacDates ? inRange(key, person.vacationStart, person.vacationEnd) : person.status === "Férias");
   const onLeave = hasLeaveDates ? inRange(key, person.leaveStart, person.leaveEnd) : person.status === "Afastado";
+  const days = effectiveWeekdays(person, shift);
+  const off = days ? !days.includes(parseDate(key).getDay()) : cycle >= shift.workDays;
   let code: WorkCode;
   if (onVacation) code = "FÉR";
-  else if (onLeave || key < person.admitted || cycleDiff < 0) code = "AF";
-  else if (cycle >= shift.workDays) code = "F";
+  else if (onLeave || key < person.admitted || (!days && cycleDiff < 0)) code = "AF";
+  else if (off) code = "F";
   else if (holidays.has(key) && shift.regime !== "12x36") code = "FE";
   else code = "T";
   return { code, cycle, cycleDiff };

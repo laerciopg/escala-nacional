@@ -69,7 +69,7 @@ export function shiftFromRange(r: { entry: string; exit: string }): Shift {
   return {
     id, name: `${r.entry} às ${r.exit} · importado`, regime: "5x2", entry: r.entry,
     breakStart: brk ? hhmm(Math.floor(start / 60), start % 60) : r.entry, breakEnd: brk ? hhmm(Math.floor((start + brk) / 60) % 24, (start + brk) % 60) : r.entry,
-    exit: r.exit, workDays: 5, restDays: 2, weekly: Math.round((net * 5) / 60), daily: Math.round(net / 60), paidBreak: false,
+    exit: r.exit, workDays: 5, restDays: 2, weekdays: [1, 2, 3, 4, 5], weekly: Math.round((net * 5) / 60), daily: Math.round(net / 60), paidBreak: false,
   };
 }
 
