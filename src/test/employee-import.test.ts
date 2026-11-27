@@ -33,6 +33,7 @@ describe("importação: datas e jornadas como as planilhas reais", () => {
     const r = resolveShift("09 AS 18:00", defaultShifts)!;
     expect(r.created).toMatchObject({ entry: "09:00", exit: "18:00", breakStart: "13:00", breakEnd: "14:00", weekly: 40, daily: 8, regime: "5x2" });
     expect(resolveShift("13 AS 18:00", defaultShifts)!.created).toMatchObject({ breakStart: "15:30", breakEnd: "15:45" });
+    expect(resolveShift("11 AS 18:00", defaultShifts)!.created).toMatchObject({ breakStart: "14:00", breakEnd: "15:00", daily: 6 }); // 7h: 15 min daria 6h45, então 1h
     expect(resolveShift("comercial", defaultShifts)).toBeNull();
   });
   it("planilha com 'Jornada 09 AS 18:00' e datas importa e cria a jornada uma vez só", () => {

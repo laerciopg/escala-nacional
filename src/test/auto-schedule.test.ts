@@ -60,3 +60,33 @@ describe("Escala automática", () => {
     expect(dangers(after, "2027-03")).toHaveLength(0);
   });
 });
+
+import { buildTemplates, peopleNeeded, assignTemplates, defaultHours } from "@/lib/auto-schedule";
+import { coverageAt } from "@/lib/schedule-engine";
+describe("Escala pelo horário de funcionamento", () => {
+  it("cria turnos de 8h com 1h de almoço para cobrir 08h às 18h", () => {
+    const t = buildTemplates({ open: true, start: "08:00", end: "18:00", min: 1 });
+    expect(t.some((x) => x.entry === "08:00" && x.exit === "17:00")).toBe(true);
+    expect(t.some((x) => x.entry === "09:00" && x.exit === "18:00")).toBe(true);
+    expect(t.every((x) => x.daily <= 8)).toBe(true);
+    expect(peopleNeeded({ open: true, start: "08:00", end: "18:00", min: 1 })).toBe(2);
+    expect(peopleNeeded({ open: true, start: "08:00", end: "12:00", min: 1 })).toBe(1);
+  });
+  it("almoços alternados mantêm gente na empresa o dia todo", () => {
+    const r = assignTemplates({ open: true, start: "08:00", end: "18:00", min: 1 }, ["a", "b", "c"]);
+    expect(r.gaps).toEqual([]);
+  });
+  it("6 pessoas, seg a sex 08h–18h e sábado 08h–12h: escala sem infrações e empresa sempre coberta", () => {
+    const hours = defaultHours(); hours[6] = { open: true, start: "08:00", end: "12:00", min: 1 };
+    const data = base([1, 2, 3, 4, 5, 6].map((i) => person(String(i), { weekdays: undefined })));
+    const r = generateSchedule(data, "2027-03", [], hours);
+    const after = applyGenerated(data, "2027-03", r, hours);
+    expect(dangers(after, "2027-03")).toHaveLength(0);
+    expect(r.hourGaps).toEqual([]);
+    const rows = calculateSchedule(after, "2027-03", true);
+    for (const day of ["2027-03-01", "2027-03-10", "2027-03-19"]) for (const h of [8, 10, 12, 13, 15, 17]) expect(coverageAt(rows, day, h + 0.25)).toBeGreaterThanOrEqual(1);
+    expect(coverageAt(rows, "2027-03-06", 9)).toBeGreaterThanOrEqual(1); // sábado de manhã
+    expect(coverageAt(rows, "2027-03-07", 9)).toBe(0); // domingo fechado
+    expect(after.employees.every((e) => e.model === "AUTO-BASE")).toBe(true);
+  });
+});
