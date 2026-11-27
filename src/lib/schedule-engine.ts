@@ -30,6 +30,8 @@ export interface Shift {
   rotating?: boolean;
   /** Dias da semana trabalhados (0 = domingo … 6 = sábado). Vazio = usa o ciclo trabalho/folga. */
   weekdays?: number[];
+  /** Turno criado pela escala automática a partir do horário de funcionamento. */
+  auto?: boolean;
 }
 
 export const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -67,9 +69,11 @@ export interface Settings {
   defaultBreak: number;
   /** Pessoas mínimas por dia da semana para a escala automática. */
   coverage?: { sector: string; days: number[] }[];
+  /** Horário de funcionamento (0 = domingo … 6 = sábado) para a escala automática. */
+  operatingHours?: { open: boolean; start: string; end: string; min: number }[];
 }
 export interface Holiday { date: string; name: string; }
-export interface Override { employee: string; date: string; code: WorkCode; /** criado pela escala automática */ auto?: boolean }
+export interface Override { employee: string; date: string; code: WorkCode; /** criado pela escala automática */ auto?: boolean; /** turno usado só neste dia (horário diferente do modelo) */ shift?: string }
 export interface ScheduleData { employees: Employee[]; shifts: Shift[]; settings: Settings; holidays: Holiday[]; overrides: Override[]; }
 export interface Alert { level: "danger" | "warning"; text: string; }
 export interface DayResult {
@@ -80,6 +84,8 @@ export interface DayResult {
   weekLimit: number;
   /** Divisor do salário-hora vigente na data (220, 210 ou 200). */
   divisor: number;
+  /** Turno aplicado no dia (pode ser diferente do modelo do funcionário). */
+  shiftId: string; shiftName: string; entry: string; exit: string;
   alerts: Alert[];
 }
 
@@ -205,7 +211,8 @@ export function calculateSchedule(input: ScheduleData, month: string, includeCon
   const monthStart = ymd(first), monthEnd = ymd(addDays(first, count - 1));
   const context = Math.max(35, st.sundayWeeks * 7);
   const result: DayResult[] = [];
-  const overrideMap = new Map(data.overrides.map((o) => [`${o.employee}|${o.date}`, o.code]));
+  const overrideMap = new Map(data.overrides.map((o) => [`${o.employee}|${o.date}`, o]));
+  const shiftById = new Map(data.shifts.map((x) => [x.id, x]));
   const holidays = new Set(data.holidays.map((h) => h.date));
   const intersect = (a: number, b: number, c: number, d: number) => Math.max(0, Math.min(b, d) - Math.max(a, c));
 
@@ -225,17 +232,19 @@ export function calculateSchedule(input: ScheduleData, month: string, includeCon
       const date = addDays(first, i);
       const key = ymd(date);
       const { code: auto, cycle } = baseCode(person, shift, key, holidays);
-      const code: WorkCode = overrideMap.get(`${person.id}|${key}`) ?? auto;
+      const ov = overrideMap.get(`${person.id}|${key}`);
+      const code: WorkCode = ov?.code ?? auto;
+      const sh = (ov?.shift && shiftById.get(ov.shift)) || shift; // horário do dia
       const worked = code === "T";
-      const entry = minutes(shift.entry);
-      const gross = worked ? (minutes(shift.exit) - entry + 1440) % 1440 : 0;
-      const interval = worked ? (minutes(shift.breakEnd) - minutes(shift.breakStart) + 1440) % 1440 : 0;
+      const entry = minutes(sh.entry);
+      const gross = worked ? (minutes(sh.exit) - entry + 1440) % 1440 : 0;
+      const interval = worked ? (minutes(sh.breakEnd) - minutes(sh.breakStart) + 1440) % 1440 : 0;
       const indemnified = person.indemnified && is12x36;
       const observed = indemnified ? 0 : interval;
-      const net = gross - (indemnified || shift.paidBreak ? 0 : interval);
+      const net = gross - (indemnified || sh.paidBreak ? 0 : interval);
       const dayBase = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 60000;
       const start = dayBase + entry, end = start + gross;
-      const bstart = dayBase + minutes(shift.breakStart) + (minutes(shift.breakStart) < entry ? 1440 : 0), bend = bstart + interval;
+      const bstart = dayBase + minutes(sh.breakStart) + (minutes(sh.breakStart) < entry ? 1440 : 0), bend = bstart + interval;
       const nightWindow = (a: number, b: number) => intersect(a, b, dayBase, dayBase + 300) + intersect(a, b, dayBase + 1320, dayBase + 1740) + intersect(a, b, dayBase + 2760, dayBase + 3180);
       const night = worked ? nightWindow(start, end) - (observed ? nightWindow(bstart, bend) : 0) : 0;
       const reducedNight = night * 60 / 52.5;
@@ -245,7 +254,7 @@ export function calculateSchedule(input: ScheduleData, month: string, includeCon
       let weekLimitH = 0;
       for (let k = 0; k < 7; k++) weekLimitH += dayWeeklyLimit(ymd(addDays(parseDate(week), k)), st, shift);
       const weekLimit = (weekLimitH / 7) * 60;
-      const normal = (is12x36 ? 12 : Math.min(shift.daily, st.daily)) * 60;
+      const normal = (is12x36 ? 12 : Math.min(sh.daily, st.daily)) * 60;
       const dailyExtra = exempt ? 0 : Math.max(0, legal - normal);
       const totals = weekTotals.get(week) ?? { legal: 0, daily: 0, additional: 0 };
       totals.legal += legal; totals.daily += dailyExtra;
@@ -257,7 +266,7 @@ export function calculateSchedule(input: ScheduleData, month: string, includeCon
       const birth = parseDate(person.birth);
       const age = date.getFullYear() - birth.getFullYear() - (format(date, "MMdd") < format(birth, "MMdd") ? 1 : 0);
 
-      const day: DayResult = { employee: person, date: key, code, gross, interval: observed, net, night, reducedNight, legal, dailyExtra, weeklyExtra, monthlyExtra: 0, extra: dailyExtra + weeklyExtra, rest, start: worked ? start : 0, end: worked ? end : 0, breakStart: bstart, breakEnd: bend, week, weekLimit, divisor: hourDivisor(key), alerts: [] };
+      const day: DayResult = { employee: person, date: key, code, gross, interval: observed, net, night, reducedNight, legal, dailyExtra, weeklyExtra, monthlyExtra: 0, extra: dailyExtra + weeklyExtra, rest, start: worked ? start : 0, end: worked ? end : 0, breakStart: bstart, breakEnd: bend, week, weekLimit, divisor: hourDivisor(key), shiftId: sh.id, shiftName: sh.name, entry: sh.entry, exit: sh.exit, alerts: [] };
       const flag = (condition: boolean, text: string, level: Alert["level"] = "danger") => { if (condition) day.alerts.push({ level, text }); };
       const last7 = () => personal.filter((d) => d.date >= ymd(addDays(date, -6)));
 
@@ -271,12 +280,12 @@ export function calculateSchedule(input: ScheduleData, month: string, includeCon
           flag(rest < 660, "Descanso inferior a 11h");
           // art. 4º §2º: cada repouso de 24h soma-se às 11h de interjornada
           flag(restDaysSincePrevious > 0 && rest < restDaysSincePrevious * 1440 + 660, "Repouso de 24h + 11h entre jornadas não preservado");
-          flag(shift.id === "S6" && net > 360, "Jornada de 6h excedida");
-          flag(!!shift.rotating && net > 360 && !st.collectiveRotating, "Revezamento acima de 6h sem ACT/CCT (art. 7º)");
+          flag(sh.id === "S6" && net > 360, "Jornada de 6h excedida");
+          flag(!!sh.rotating && net > 360 && !st.collectiveRotating, "Revezamento acima de 6h sem ACT/CCT (art. 7º)");
           flag(is12x36 && (gross !== 720 || rest < 2160 || cycle !== 0), "Alternância 12x36 irregular");
           flag(day.extra > 0.001, "Horas extras / banco a revisar", "warning");
           flag(indemnified, "Intervalo indenizado: conferir pagamento", "warning");
-          flag(shift.paidBreak && !indemnified, "Intervalo computado: revisar fundamento", "warning");
+          flag(sh.paidBreak && !indemnified, "Intervalo computado: revisar fundamento", "warning");
         }
         flag(gross === 0, "Turno sem duração");
         flag(age < 18 && night > 0, "Menor em trabalho noturno");
