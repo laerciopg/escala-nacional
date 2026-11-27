@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { Button } from "@/components/ui/button";
 import { useSchedule } from "./schedule-provider";
 import { monthLabel } from "./app-shell";
-import { applyGenerated, defaultHours, generateSchedule, peopleNeeded, type AutoResult, type OperatingHours } from "@/lib/auto-schedule";
+import { applyGenerated, capacityCheck, defaultHours, generateSchedule, type AutoResult, type OperatingHours } from "@/lib/auto-schedule";
 import { calculateSchedule, parseDate, WEEKDAY_SHORT } from "@/lib/schedule-engine";
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -18,7 +18,7 @@ export function AutoScheduleDialog({ onClose }: { onClose: () => void }) {
   const [hours, setHours] = useState<OperatingHours>(() => data.settings.operatingHours?.length === 7 ? data.settings.operatingHours : defaultHours());
   const [result, setResult] = useState<AutoResult | null>(null);
   const setDay = (d: number, patch: Partial<OperatingHours[number]>) => { setResult(null); setHours(hours.map((h, i) => (i === d ? { ...h, ...patch } : h))); };
-  const team = data.employees.filter((e) => data.shifts.find((s) => s.id === e.model)?.regime !== "12x36").length;
+  const cap = useMemo(() => capacityCheck(data, hours), [data, hours]);
 
   const preview = useMemo(() => {
     if (!result) return null;
@@ -53,9 +53,18 @@ export function AutoScheduleDialog({ onClose }: { onClose: () => void }) {
               <td><input type="time" aria-label={`${DAY_FULL[d]} abre`} disabled={!h.open} value={h.start} onChange={(e) => setDay(d, { start: e.target.value })} className="border rounded-md px-2 py-1.5" /></td>
               <td><input type="time" aria-label={`${DAY_FULL[d]} fecha`} disabled={!h.open} value={h.end} onChange={(e) => setDay(d, { end: e.target.value })} className="border rounded-md px-2 py-1.5" /></td>
               <td><input type="number" min={1} max={99} aria-label={`${DAY_FULL[d]} mínimo`} disabled={!h.open} value={h.min} onChange={(e) => setDay(d, { min: Math.max(1, Number(e.target.value)) })} className="w-16 text-center border rounded-md py-1.5" /></td>
-              <td className="text-xs">{h.open ? `${peopleNeeded(h)} de ${team}` : "—"}</td>
+              <td className="text-xs">{h.open ? (() => { const c = cap.perDay[d]!; const short = c.need > c.avail; return <span className={short ? "badge badge-danger" : ""}>{c.need} {short ? `· só ${String(c.avail).replace(".5", ",5")} disponíveis` : `de ${cap.team}`}</span>; })() : "—"}</td>
             </tr>; })}</tbody>
           </table></div>
+          {cap.ok ? <div className="notice !mt-0" style={{ borderLeftColor: "var(--success, #2f7d4f)" }}>A equipe dá conta: o horário pede {cap.demand} dias de trabalho por semana e as {cap.team} pessoas somam até {cap.capacity}.</div>
+          : <div className="notice !mt-0" style={{ borderLeftColor: "var(--destructive)", background: "var(--danger-soft)", color: "var(--destructive)" }}>
+            <strong>A equipe não dá conta desse horário.</strong>
+            <ul className="list-disc pl-5 mt-1 space-y-0.5">
+              {cap.demand > cap.capacity && <li>O horário pede <strong>{cap.demand} dias de trabalho por semana</strong>, mas {cap.team} pessoas com 2 folgas e no máximo 44h somam <strong>{cap.capacity}</strong>. Faltam {cap.demand - cap.capacity}.</li>}
+              {[...cap.perDay.filter((c) => c.need > c.avail).reduce((m, c) => { const k = `${c.need}|${c.names}|${c.wd === 0}`; m.set(k, [...(m.get(k) ?? []), c]); return m; }, new Map<string, typeof cap.perDay>()).values()].map((g) => ({ ...g[0]!, label: g.length > 1 ? `${DAY_FULL[g[0]!.wd]} a ${DAY_FULL[g[g.length - 1]!.wd]!.toLowerCase()}` : DAY_FULL[g[0]!.wd] })).map((c) => <li key={c.wd}>{c.label}: precisa de {c.need} pessoas e só {c.names.length ? `${c.names.join(", ")} podem trabalhar` : "ninguém pode trabalhar"} nesse dia{c.wd === 0 && c.names.length ? " (mulheres folgam domingo sim, domingo não)" : ""}.</li>)}
+            </ul>
+            <div className="mt-1">Lembre: "mínimo ao mesmo tempo" conta a cada momento. Mínimo 5 das 08h às 18h exige 10 pessoas no dia, porque cada uma faz 8h + 1h de almoço. Diminua o mínimo, o horário ou libere mais dias no cadastro dos funcionários. Se gerar assim mesmo, o sistema reparte a falta por igual entre os dias.</div>
+          </div>}
           <p className="subtle text-xs">"Pessoas no dia" é o mínimo para cobrir o horário inteiro, contando os almoços alternados. As demais pessoas também trabalham, distribuídas nos horários, respeitando 2 folgas por semana, no máximo 8h por dia, 11h entre jornadas e o rodízio de domingos.</p>
           <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancelar</Button><Button onClick={() => setResult(generateSchedule(data, month, [], hours))}><Sparkles />Gerar prévia</Button></div>
         </div>}
