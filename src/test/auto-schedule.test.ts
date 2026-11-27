@@ -1,0 +1,62 @@
+import { describe, it, expect } from "vitest";
+import { generateSchedule, applyGenerated, clearGenerated } from "@/lib/auto-schedule";
+import { calculateSchedule, defaultShifts, defaultSettings, type ScheduleData, type Employee } from "@/lib/schedule-engine";
+
+const person = (id: string, extra: Partial<Employee> = {}): Employee => ({ id, name: `Pessoa ${id}`, role: "", sector: "Loja", model: "H0900", sex: "Feminino", birth: "1990-01-01", admitted: "2020-01-01", status: "Ativo", cycle: "2020-01-06", indemnified: false, ...extra });
+const base = (employees: Employee[]): ScheduleData => ({
+  employees,
+  shifts: [...defaultShifts, { id: "H0900", name: "09 às 18", regime: "5x2", entry: "09:00", breakStart: "13:00", breakEnd: "14:00", exit: "18:00", workDays: 5, restDays: 2, weekly: 40, daily: 8, paidBreak: false, weekdays: [0, 1, 2, 3, 4, 5, 6] }],
+  settings: { ...defaultSettings }, holidays: [{ date: "2027-01-01", name: "Confraternização" }], overrides: [],
+});
+const dangers = (d: ScheduleData, m: string) => calculateSchedule(d, m).filter((r) => r.alerts.some((a) => a.level === "danger"));
+
+describe("Escala automática", () => {
+  it("equipe marcada para trabalhar todos os dias fica sem infrações, com folga no fim de semana", () => {
+    const data = base([person("1"), person("2"), person("3")]);
+    expect(dangers(data, "2027-02").length).toBeGreaterThan(0); // antes: 7 dias por semana
+    const r = generateSchedule(data, "2027-02");
+    const after = applyGenerated(data, "2027-02", r);
+    expect(dangers(after, "2027-02")).toHaveLength(0);
+    const weekend = calculateSchedule(after, "2027-02").filter((x) => x.date === "2027-02-13" || x.date === "2027-02-14");
+    expect(weekend.every((x) => x.code === "F")).toBe(true);
+  });
+  it("com cobertura mínima no sábado e domingo, faz rodízio sem infrações", () => {
+    const data = base([1, 2, 3, 4, 5, 6].map((i) => person(String(i))));
+    const cov = [{ sector: "", days: [2, 4, 4, 4, 4, 4, 2] }];
+    const feb = applyGenerated(data, "2027-02", generateSchedule(data, "2027-02", cov)); // mês anterior também planejado
+    const r = generateSchedule(feb, "2027-03", cov);
+    const after = applyGenerated(feb, "2027-03", r);
+    expect(dangers(after, "2027-03")).toHaveLength(0);
+    expect(r.gaps).toHaveLength(0);
+    const rows = calculateSchedule(after, "2027-03");
+    for (const day of ["2027-03-06", "2027-03-07", "2027-03-13", "2027-03-14"]) expect(rows.filter((x) => x.date === day && x.code === "T").length).toBeGreaterThanOrEqual(2);
+  });
+  it("avisa quando não há gente suficiente", () => {
+    const data = base([person("1"), person("2")]);
+    const r = generateSchedule(data, "2027-03", [{ sector: "", days: [0, 3, 3, 3, 3, 3, 0] }]);
+    expect(r.gaps.length).toBeGreaterThan(0);
+    expect(dangers(applyGenerated(data, "2027-03", r), "2027-03")).toHaveLength(0);
+  });
+  it("respeita férias, feriado e dias que a pessoa pode trabalhar", () => {
+    const data = base([person("1", { vacationStart: "2027-01-11", vacationEnd: "2027-01-20" }), person("2", { weekdays: [2, 3, 4, 5, 6] })]);
+    const after = applyGenerated(data, "2027-01", generateSchedule(data, "2027-01"));
+    const rows = calculateSchedule(after, "2027-01");
+    expect(rows.find((x) => x.employee.id === "1" && x.date === "2027-01-12")!.code).toBe("FÉR");
+    expect(rows.find((x) => x.employee.id === "1" && x.date === "2027-01-01")!.code).toBe("FE");
+    expect(rows.filter((x) => x.employee.id === "2" && x.code === "T").every((x) => ![0, 1].includes(new Date(`${x.date}T12:00`).getDay()))).toBe(true);
+    expect(dangers(after, "2027-01")).toHaveLength(0);
+  });
+  it("12x36 não é mexido e desfazer volta ao padrão", () => {
+    const data = base([person("1"), person("2", { model: "P12", cycle: "2027-01-01" })]);
+    const r = generateSchedule(data, "2027-01");
+    expect(r.skipped.map((s) => s.id)).toEqual(["2"]);
+    const after = applyGenerated(data, "2027-01", r);
+    expect(clearGenerated(after, "2027-01").overrides).toHaveLength(0);
+  });
+  it("domingo trabalhado no comércio respeita o rodízio (folga a cada 3 semanas)", () => {
+    const data = base([1, 2, 3].map((i) => person(String(i), { sex: "Masculino" })));
+    data.settings.activity = "comercio";
+    const after = applyGenerated(data, "2027-03", generateSchedule(data, "2027-03", [{ sector: "", days: [2, 1, 1, 1, 1, 1, 1] }]));
+    expect(dangers(after, "2027-03")).toHaveLength(0);
+  });
+});
