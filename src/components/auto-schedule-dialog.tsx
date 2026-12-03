@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
-import { Sparkles, Check, TriangleAlert, Store } from "lucide-react";
+import { Sparkles, Check, TriangleAlert, Store, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useSchedule } from "./schedule-provider";
 import { monthLabel } from "./app-shell";
-import { applyGenerated, capacityCheck, defaultHours, generateSchedule, type AutoResult, type OperatingHours } from "@/lib/auto-schedule";
+import { applyGenerated, capacityCheck, defaultHours, suggestMinimums, generateSchedule, type AutoResult, type OperatingHours } from "@/lib/auto-schedule";
 import { calculateSchedule, parseDate, WEEKDAY_SHORT } from "@/lib/schedule-engine";
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -15,7 +15,15 @@ const fmtDay = (d: string) => `${WEEKDAY_SHORT[parseDate(d).getDay()]} ${d.slice
 /** Escala automática: horário de funcionamento → prévia → aplicar. */
 export function AutoScheduleDialog({ onClose }: { onClose: () => void }) {
   const { data, month, update, saving } = useSchedule();
-  const [hours, setHours] = useState<OperatingHours>(() => data.settings.operatingHours?.length === 7 ? data.settings.operatingHours : defaultHours());
+  // primeira vez: já abre com a sugestão do sistema para o tamanho da equipe
+  const [hours, setHours] = useState<OperatingHours>(() => data.settings.operatingHours?.length === 7 ? data.settings.operatingHours : suggestMinimums(data, defaultHours()) ?? defaultHours());
+  const suggest = () => {
+    const s = suggestMinimums(data, hours);
+    setResult(null);
+    if (!s) { toast.error("Nem com 1 pessoa por vez a equipe cobre esse horário. Feche algum dia ou diminua o horário."); return; }
+    setHours(s);
+    toast.success("Pronto: o sistema colocou o máximo que a sua equipe consegue cobrir em cada dia.");
+  };
   const [result, setResult] = useState<AutoResult | null>(null);
   const setDay = (d: number, patch: Partial<OperatingHours[number]>) => { setResult(null); setHours(hours.map((h, i) => (i === d ? { ...h, ...patch } : h))); };
   const cap = useMemo(() => capacityCheck(data, hours), [data, hours]);
@@ -44,7 +52,11 @@ export function AutoScheduleDialog({ onClose }: { onClose: () => void }) {
         <DialogDescription>Informe o horário de funcionamento. O sistema cria os horários de entrada, saída e almoço e distribui dias e folgas de cada pessoa dentro da lei.</DialogDescription>
 
         {!result && <div className="space-y-3">
-          <div className="font-semibold text-sm flex items-center gap-2"><Store size={16} className="text-[var(--gold)]" />Horário de funcionamento</div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-semibold text-sm flex items-center gap-2"><Store size={16} className="text-[var(--gold)]" />Horário de funcionamento</div>
+            <Button type="button" variant="outline" size="sm" onClick={suggest}><Wand2 />Sugerir para a minha equipe</Button>
+          </div>
+          <p className="subtle text-xs !mt-0">Marque os dias em que a empresa abre e o horário. Não sabe quantas pessoas pôr? Clique em <strong>Sugerir para a minha equipe</strong> e o sistema calcula pelo número de funcionários.</p>
           <div className="table-scroll"><table className="data-table">
             <thead><tr><th>Dia</th><th>Abre?</th><th>Abre às</th><th>Fecha às</th><th>Mínimo de pessoas ao mesmo tempo</th><th>Pessoas no dia</th></tr></thead>
             <tbody>{ORDER.map((d) => { const h = hours[d]!; return <tr key={d} className={h.open ? "" : "opacity-60"}>
