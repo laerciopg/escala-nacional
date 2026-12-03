@@ -306,3 +306,26 @@ export function capacityCheck(input: ScheduleData, hours: OperatingHours) {
   const capacity = team.reduce((s, e) => s + Math.min(5, allowed(e).length), 0); // 2 folgas e até 44h (5 dias de 8h)
   return { team: team.length, demand, capacity, perDay, ok: demand <= capacity && perDay.every((d) => d.need <= d.avail) };
 }
+
+/**
+ * Sugere o "mínimo de pessoas ao mesmo tempo" de cada dia aberto: o maior número que a equipe consegue cobrir,
+ * subindo todos os dias por igual (dias úteis primeiro). Devolve null se nem 1 pessoa por vez cabe.
+ */
+export function suggestMinimums(data: ScheduleData, hours: OperatingHours): OperatingHours | null {
+  let cur = hours.map((h) => ({ ...h, min: 1 }));
+  if (!capacityCheck(data, cur).ok) return null;
+  const order = [1, 2, 3, 4, 5, 6, 0].filter((d) => cur[d]!.open);
+  const stuck = new Set<number>();
+  for (let round = 0; round < 20 && stuck.size < order.length; round++) {
+    for (const d of order) {
+      if (stuck.has(d)) continue;
+      const next = cur.map((h, i) => (i === d ? { ...h, min: h.min + 1 } : h));
+      // deixa folga de ~15% para férias, faltas e para o rodízio de folgas encaixar sem buraco
+      const c = capacityCheck(data, next);
+      // e, em cada dia, cerca de 2/7 da equipe está de folga: não pede mais gente do que sobra
+      const dayOk = c.perDay.every((p) => p.need <= Math.max(1, Math.floor((p.avail * 5) / 7 + 1e-9)));
+      if (c.ok && dayOk && c.demand <= Math.floor(c.capacity * 0.85)) cur = next; else stuck.add(d);
+    }
+  }
+  return cur;
+}
