@@ -61,7 +61,7 @@ describe("Escala automática", () => {
   });
 });
 
-import { buildTemplates, peopleNeeded, assignTemplates, defaultHours, capacityCheck } from "@/lib/auto-schedule";
+import { buildTemplates, peopleNeeded, assignTemplates, defaultHours, capacityCheck, suggestMinimums } from "@/lib/auto-schedule";
 import { coverageAt } from "@/lib/schedule-engine";
 describe("Escala pelo horário de funcionamento", () => {
   it("cria turnos de 8h com 1h de almoço para cobrir 08h às 18h", () => {
@@ -110,5 +110,46 @@ describe("Escala pelo horário de funcionamento", () => {
     const hours = defaultHours();
     const data = base([1, 2, 3].map((i) => person(String(i), { weekdays: undefined })));
     expect(capacityCheck(data, hours).ok).toBe(true);
+  });
+  it("sugere o mínimo de pessoas pelo tamanho da equipe, e a escala sugerida não tem falta", () => {
+    const hours = defaultHours(); hours[6] = { open: true, start: "08:00", end: "12:00", min: 9 };
+    const data = base([1, 2, 3, 4, 5, 6].map((i) => person(String(i), { weekdays: undefined })));
+    const sug = suggestMinimums(data, hours)!;
+    expect(sug).not.toBeNull();
+    expect(capacityCheck(data, sug).ok).toBe(true);
+    expect(sug[1]!.min).toBeGreaterThanOrEqual(2);
+    expect(sug[0]!.open).toBe(false);
+    const r = generateSchedule(data, "2027-03", [], sug);
+    expect(dangers(applyGenerated(data, "2027-03", r, sug), "2027-03")).toHaveLength(0);
+    expect(r.hourGaps).toEqual([]);
+  });
+  it("sem gente nem para 1 por vez, não sugere", () => {
+    const hours = [0, 1, 2, 3, 4, 5, 6].map(() => ({ open: true, start: "06:00", end: "23:00", min: 1 }));
+    expect(suggestMinimums(base([person("1", { weekdays: undefined })]), hours)).toBeNull();
+  });
+  it("setores que trabalham juntos: todo dia com Administrativo tem Financeiro", () => {
+    const hours = defaultHours(); hours[6] = { open: true, start: "08:00", end: "12:00", min: 1 };
+    const emps = [1, 2, 3, 4].map((i) => person(`a${i}`, { sector: "Administrativo", weekdays: undefined })).concat([1, 2].map((i) => person(`f${i}`, { sector: "Financeiro", weekdays: undefined })));
+    const data = { ...base(emps), settings: { ...defaultSettings, sectorLinks: [{ when: "Administrativo", also: "Financeiro" }] } };
+    const r = generateSchedule(data, "2027-03", [], hours);
+    expect(r.linkGaps).toEqual([]);
+    const after = applyGenerated(data, "2027-03", r, hours);
+    expect(dangers(after, "2027-03")).toHaveLength(0);
+    const rows = calculateSchedule(after, "2027-03");
+    for (const d of [...new Set(rows.map((x) => x.date))]) {
+      const w = rows.filter((x) => x.date === d && x.code === "T");
+      if (w.some((x) => x.employee.sector === "Administrativo")) expect(w.some((x) => x.employee.sector === "Financeiro"), d).toBe(true);
+    }
+    // sem a regra, o Financeiro às vezes fica de fora
+    const free = generateSchedule(base(emps), "2027-03", [], hours);
+    expect(free.linkGaps).toEqual([]);
+  });
+  it("setor dependente com 1 pessoa só e 6 dias abertos: avisa os dias sem o par", () => {
+    const hours = defaultHours(); hours[6] = { open: true, start: "08:00", end: "12:00", min: 1 };
+    const emps = [1, 2, 3].map((i) => person(`a${i}`, { sector: "Administrativo", weekdays: undefined })).concat([person("f1", { sector: "Financeiro", weekdays: undefined })]);
+    const data = { ...base(emps), settings: { ...defaultSettings, sectorLinks: [{ when: "Administrativo", also: "Financeiro" }] } };
+    const r = generateSchedule(data, "2027-03", [], hours);
+    expect(r.linkGaps!.length).toBeGreaterThan(0);
+    expect(r.linkGaps![0]).toMatchObject({ when: "Administrativo", also: "Financeiro" });
   });
 });
