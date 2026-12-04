@@ -106,6 +106,8 @@ export interface AutoResult {
   /** Modo horário de funcionamento: turnos criados e horários descobertos. */
   shifts?: Shift[];
   hourGaps?: { date: string; ranges: string[] }[];
+  /** Dias em que um setor trabalhou sem o setor que depende dele. */
+  linkGaps?: { date: string; when: string; also: string }[];
   /** Turno de cada pessoa em cada dia (modo horário). */
   timetable?: Map<string, Map<string, Shift>>;
 }
@@ -160,6 +162,12 @@ export function generateSchedule(input: ScheduleData, month: string, coverage: C
 
   // funcionários com menos dias possíveis primeiro (menos flexíveis)
   const allowedDays = (e: Employee) => (effectiveWeekdays(e, shiftOf(e)!) ?? [0, 1, 2, 3, 4, 5, 6]).filter((d) => !hours || hours[d]?.open);
+  // setores que trabalham juntos: nos dias em que o setor A pode trabalhar, o setor B precisa de pelo menos 1 pessoa
+  const links = (st.sectorLinks ?? []).filter((l) => l.when && l.also && l.when !== l.also);
+  for (const l of links) {
+    const aDays = new Set(planned.filter((e) => e.sector === l.when).flatMap(allowedDays));
+    if (aDays.size) coverage = [...coverage, { sector: l.also, days: [0, 1, 2, 3, 4, 5, 6].map((d) => (aDays.has(d) ? 1 : 0)) }];
+  }
   planned.sort((a, b) => allowedDays(a).length - allowedDays(b).length || a.name.localeCompare(b.name));
 
   const result: Override[] = [];
@@ -268,7 +276,12 @@ export function generateSchedule(input: ScheduleData, month: string, coverage: C
   const gaps: AutoResult["gaps"] = [];
   for (const d of monthDays) for (const r of coverage) { const n = need(d, r), h = have(d, r); if (n > h) gaps.push({ date: d, sector: r.sector, need: n, have: h }); }
   people.sort((a, b) => a.name.localeCompare(b.name));
-  return hours ? { overrides: result, gaps: [], people, skipped, shifts: [...created.values()], hourGaps, timetable } : { overrides: result, gaps, people, skipped };
+  const linkGaps: NonNullable<AutoResult["linkGaps"]> = [];
+  for (const d of monthDays) for (const l of links) {
+    const ids = [...(assigned.get(d) ?? [])];
+    if (ids.some((id) => sectorOf.get(id) === l.when) && !ids.some((id) => sectorOf.get(id) === l.also)) linkGaps.push({ date: d, when: l.when, also: l.also });
+  }
+  return hours ? { overrides: result, gaps: [], people, skipped, shifts: [...created.values()], hourGaps, timetable, linkGaps } : { overrides: result, gaps, people, skipped, linkGaps };
 }
 
 /** Aplica o resultado: troca os ajustes do mês dos funcionários planejados pelos automáticos. */

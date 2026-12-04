@@ -71,6 +71,8 @@ export interface Settings {
   coverage?: { sector: string; days: number[] }[];
   /** Horário de funcionamento (0 = domingo … 6 = sábado) para a escala automática. */
   operatingHours?: { open: boolean; start: string; end: string; min: number }[];
+  /** Setores que trabalham juntos: quando alguém de `when` trabalha, pelo menos 1 de `also` trabalha no mesmo dia. */
+  sectorLinks?: { when: string; also: string }[];
 }
 export interface Holiday { date: string; name: string; }
 export interface Override { employee: string; date: string; code: WorkCode; /** criado pela escala automática */ auto?: boolean; /** turno usado só neste dia (horário diferente do modelo) */ shift?: string }
